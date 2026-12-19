@@ -23,10 +23,17 @@ export class Reader extends DurableObject<Env> {
     this.store = new Store(ctx.storage, env.STARTER_FEEDS ?? [])
   }
 
-  async schedule(): Promise<void> {
-    if (!this.refreshing && (this.store.due() || this.store.iconDue()) && await this.ctx.storage.getAlarm() === null) {
-      await this.ctx.storage.setAlarm(Date.now() + 1_000)
-    }
+  async schedule(): Promise<number | null> {
+    if (this.refreshing) return null
+    return this.ctx.blockConcurrencyWhile(async () => {
+      const due = this.store.nextWorkAt()
+      if (due === null) return null
+      const target = Math.max(Date.now() + 1_000, due * 1_000)
+      const current = await this.ctx.storage.getAlarm()
+      if (current !== null && current <= target) return current
+      await this.ctx.storage.setAlarm(target)
+      return target
+    })
   }
 
   async alarm(): Promise<void> {
@@ -48,7 +55,8 @@ export class Reader extends DurableObject<Env> {
       const icon = await fetchIcon(iconFeed.site || iconFeed.url)
       if (icon) this.store.saveIcon(iconFeed.id, icon)
     }
-    await this.schedule()
+    const next = await this.schedule()
+    if (feed) console.info(JSON.stringify({ event: "rss_reader_alarm", nextAlarmAt: next }))
   }
 
   private async addFeed(input: string) {
@@ -63,7 +71,9 @@ export class Reader extends DurableObject<Env> {
       throw new HttpError(422, error instanceof Error ? error.message.slice(0, 300) : "Could not read the feed.")
     }
     if (snapshot.status !== "updated") throw new HttpError(422, "Could not read the feed.")
-    return this.store.saveSubscription(url, snapshot)
+    const feed = this.store.saveSubscription(url, snapshot)
+    await this.schedule()
+    return feed
   }
 
   async receiveMail(from: string, raw: ArrayBuffer): Promise<boolean> {

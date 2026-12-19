@@ -6,7 +6,7 @@ Read the same subscriptions on the web and in Capy Reader. Both clients use one 
 
 1. Install Bun and Node.js 22 or later. Run `bun install --frozen-lockfile`.
 2. In [wrangler.jsonc](wrangler.jsonc), set the Worker name and `RSS_USER` before the first deployment. The default name is `private-rss-reader` and the default username is `reader`. Keep the username after deployment to keep using its existing Durable Object.
-3. Deploy with `bunx wrangler deploy`. The configuration uses Workers Static Assets, a SQLite Durable Object, and a 30-minute Cron Trigger. Each is available on Cloudflare Free.
+3. Deploy with `bunx wrangler deploy`. The configuration uses Workers Static Assets and a SQLite Durable Object, both available on Cloudflare Free. Signing in and opening the reader starts the background refresh timer.
 4. Set two distinct, randomly generated passwords using `bunx wrangler secret put WEB_PASSWORD` and `bunx wrangler secret put CAPY_API_PASSWORD`.
 5. Sign in with the configured `RSS_USER` and web password. Add public feeds in the reader, or set `STARTER_FEEDS` in the configuration before first use.
 
@@ -17,7 +17,7 @@ Add a **FreshRSS** account. Enter the Worker origin as the server URL, `RSS_USER
 ## Feed limits
 
 - Subscribe to as many as 16 public HTTPS RSS or Atom URLs. Each refresh reads up to 10 MiB and processes the first 150 entries. The web reader displays feed errors in **Manage feeds**.
-- Cron queues due work. Each Durable Object alarm processes one feed with an eight-second fetch timeout and conditional requests using the feed’s ETag and Last-Modified headers.
+- The reader’s Durable Object schedules its next alarm for the earliest due feed or icon. Successful feed checks are scheduled again after 30 minutes; failures back off. Each alarm processes at most one feed with an eight-second fetch timeout and conditional requests using ETag and Last-Modified.
 - A complete refresh drops the stored article body for read articles that are at least 120 days old and have left the source feed. Starred, unread, and labeled articles are kept. Archived GUIDs retain their original article IDs and state for later reappearance.
 - The reader removes scripts, images, embeds, and other active feed HTML. Open **Read original** to view the publisher’s page.
 

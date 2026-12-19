@@ -193,6 +193,16 @@ export class Store {
     return this.sql.exec<Feed>("SELECT * FROM feeds WHERE id = ?", id).toArray()[0]
   }
 
+  nextWorkAt(): number | null {
+    return this.sql.exec<{ at: number | null }>(`
+      SELECT MIN(at) AS at FROM (
+        SELECT MIN(due_at) AS at FROM feeds WHERE active = 1
+        UNION ALL
+        SELECT MIN(icon_try) AS at FROM feeds WHERE active = 1
+      )
+    `).one().at
+  }
+
   due() {
     return this.sql.exec<Feed>("SELECT * FROM feeds WHERE active = 1 AND due_at <= ? ORDER BY due_at, id LIMIT 1", epoch()).toArray()[0]
   }
