@@ -6,7 +6,8 @@
     "dev": "wrangler dev",
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "test:e2e:capy": "python3 test/e2e/capy_quad9.py"
+    "test:e2e:capy": "python3 test/e2e/capy_quad9.py",
+    "test:e2e:serve-sync": "node test/e2e/serve_synced_quad9.mjs"
   },
   "dependencies": {
     "htmlparser2": "^12.0.0",
