@@ -68,3 +68,33 @@ unavailable, the worker continues serving its last successful snapshot.
 
 The Quad9 Worker disables invocation logs and traces. It logs only the result
 of its scheduled refresh, not visitor requests or headers.
+
+### Android reader end-to-end checks
+
+Run the deterministic integration tests with `bun run test`. For changes to
+hosted article extraction/rendering, additionally test the actual Android
+clients in a dedicated emulator (never personal credentials or subscriptions).
+
+**Capy Reader:** install the official stable APK from [GitHub releases](https://github.com/jocmp/capyreader/releases),
+create a Local account, add the public Quad9 Worker feed and open its article
+list in All mode. Use a fresh test subscription after changing extracted HTML;
+otherwise the app may retain older article bodies. Keep Extract Full Content
+off. With ADB and Tesseract available, run:
+
+```sh
+bun run test:e2e:capy --serial emulator-5554 --isolated --output /tmp/rss-capy-e2e
+```
+
+The smoke test navigates the live report and checks rendered cover and chart
+pixels using OCR, verifies the original final reference in the accessibility
+tree, rejects the generated attribution footer, and saves three screenshots.
+It does not tap the full-content control. The default fixture is Quad9's H1
+2026 Cyber Insights report; if it ages out of the feed, pass a current report
+and its actual cover/chart/reference markers using the script's `--help` options.
+Select your own emulator serial with `adb devices`.
+
+**Read You:** install the official stable release in the same isolated emulator,
+add the same feed as a fresh test subscription with Parse full content off,
+open a chart-heavy article, and inspect its cover, inline chart and final
+reference. Check the feed icon and absence of appended boilerplate. Do not
+consider passing XML tests alone proof of app rendering.

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "check": "tsc --noEmit",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:e2e:capy": "python3 test/e2e/capy_quad9.py"
   },
   "dependencies": {
     "htmlparser2": "^12.0.0",
