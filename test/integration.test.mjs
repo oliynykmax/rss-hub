@@ -388,4 +388,54 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   assert.match(q9item.summary.content, /Original references/)
   assert.doesNotMatch(q9item.summary.content, /evil|tracker\.example|pixel\.png|token=tracking|Back to Blog|HTML adapted for RSS/)
 
+  // Media RSS fields (YouTube/Numberphile) must survive the same API used by Capy.
+  const yt = "https://www.youtube.com/feeds/videos.xml?channel_id=UCfixture"
+  const video = "https://www.youtube.com/watch?v=Q-vcYjBlAR0"
+  const thumb = "https://i2.ytimg.com/vi/Q-vcYjBlAR0/hqdefault.jpg"
+  fetchMock.get("https://www.youtube.com").intercept({ path: "/feeds/videos.xml?channel_id=UCfixture" }).reply(200,
+    `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:m="http://search.yahoo.com/mrss/">
+    <title>Video fixture</title><link rel="alternate" href="https://www.youtube.com/channel/UCfixture"/>
+    <author><name>Channel author</name></author>
+    <entry><id>yt:video:Q-vcYjBlAR0</id><title>Video</title><link rel="alternate" href="${video}"/>
+    <published>2026-07-01T12:00:00Z</published><m:group>
+    <m:thumbnail url="${thumb}" width="480" height="360"/>
+    <m:thumbnail url="https://i2.ytimg.com/vi/OTHERID0000/hqdefault.jpg" width="480" height="360"/>
+    <m:thumbnail url="https://tracker.example.org/pixel.png" width="1" height="1"/>
+    <m:content type="application/x-shockwave-flash" url="https://www.youtube.com/v/Q-vcYjBlAR0"/>
+    <m:description>Video description &amp; escaped &lt;script&gt;bad&lt;/script&gt;</m:description>
+    </m:group></entry><entry><id>yt:video:mOwEPoZfSpA</id><title>Short</title>
+    <link rel="alternate" href="https://www.youtube.com/shorts/mOwEPoZfSpA"/>
+    <m:group><m:thumbnail url="https://i2.ytimg.com/vi/mOwEPoZfSpA/hqdefault.jpg" width="480" height="360"/>
+    <m:description>Short description</m:description></m:group></entry></feed>`)
+  const y = await (await gPost("subscription/quickadd", [["quickadd", yt]])).json()
+  assert.equal(y.numResults, 1)
+  const youtubeItems = await gContents((await ids({ s: y.streamId })).itemRefs.map(x => x.id))
+  const yitem = youtubeItems.find(i => i.title === "Video")
+  assert.ok(youtubeItems.find(i => i.title === "Short").summary.content.includes("https://i2.ytimg.com/vi/mOwEPoZfSpA/hqdefault.jpg"))
+  assert.equal(yitem.author, "Channel author")
+  assert.equal(yitem.canonical[0].href, video)
+  assert.match(yitem.summary.content, /Video description &amp; escaped &lt;script&gt;/)
+  assert.ok(yitem.summary.content.includes(thumb))
+  assert.equal(yitem.summary.content, yitem.content.content)
+  assert.doesNotMatch(yitem.summary.content, /OTHERID0000|tracker\.example|<script>|shockwave/)
+  // RSS 2.0 enclosures and permalink GUID fallback, with empty content:encoded.
+  const podcast = "https://podcast.example.org/feed"
+  const audio = "https://cdn.example.org/episode.mp3"
+  fetchMock.get("https://podcast.example.org").intercept({ path: "/feed" }).reply(200,
+    `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+    <title>Podcast</title><link>https://podcast.example.org/</link><item><title>Episode</title>
+    <guid isPermaLink="true">https://podcast.example.org/episode</guid>
+    <content:encoded></content:encoded><description>Episode description</description>
+    <enclosure url="${audio}" type="audio/mpeg" length="12345"/>
+    <enclosure url="javascript:bad()" type="audio/mpeg"/>
+    </item></channel></rss>`)
+  const p = await (await gPost("subscription/quickadd", [["quickadd", podcast]])).json()
+  assert.equal(p.numResults, 1)
+  const [episode] = await gContents((await ids({ s: p.streamId })).itemRefs.map(x => x.id))
+  assert.equal(episode.canonical[0].href, "https://podcast.example.org/episode")
+  assert.match(episode.summary.content, /Episode description/)
+  assert.deepEqual(episode.enclosure, [{ href: audio, type: "audio/mpeg", length: 12345 }])
+  assert.ok(episode.summary.content.includes(audio))
+  assert.doesNotMatch(episode.summary.content, /javascript:/)
+
 })

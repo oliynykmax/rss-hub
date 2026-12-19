@@ -38,6 +38,7 @@ export interface Item extends Record<string, SqlStorageValue> {
   published: number
   added_at: number
   html: string
+  enclosures: string
   read: number
   starred: number
   feed_title: string
@@ -49,7 +50,7 @@ export interface Item extends Record<string, SqlStorageValue> {
 type Value = SqlStorageValue
 const joins = "FROM items i JOIN feeds f ON f.id = i.feed_id"
 const visible = "f.active = 1 AND i.archived = 0"
-const itemColumns = `i.id, i.feed_id, i.title, i.url, i.author, i.published, i.added_at, i.html, i.read, i.starred,
+const itemColumns = `i.id, i.feed_id, i.title, i.url, i.author, i.published, i.added_at, i.html, i.enclosures, i.read, i.starred,
   COALESCE(f.custom_title, f.title) AS feed_title, f.site, f.category,
   (SELECT json_group_array(label) FROM item_labels WHERE item_id = i.id) AS labels`
 const placeholders = (length: number) => Array(length).fill("?").join(", ")
@@ -100,6 +101,7 @@ export class Store {
         added_at INTEGER NOT NULL,
         modified_at INTEGER NOT NULL,
         html TEXT NOT NULL,
+        enclosures TEXT NOT NULL DEFAULT '[]',
         read INTEGER NOT NULL DEFAULT 0,
         starred INTEGER NOT NULL DEFAULT 0,
         archived INTEGER NOT NULL DEFAULT 0,
@@ -134,6 +136,16 @@ export class Store {
     if (!this.sql.exec<{ name: string }>("PRAGMA table_info(items)").toArray().some(column => column.name === "emailed")) {
       this.sql.exec("ALTER TABLE items ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0")
     }
+    const mediaRefresh = "rss-media-refresh-v1"
+    this.storage.transactionSync(() => {
+      if (!this.sql.exec<{ name: string }>("PRAGMA table_info(items)").toArray().some(column => column.name === "enclosures")) {
+        this.sql.exec("ALTER TABLE items ADD COLUMN enclosures TEXT NOT NULL DEFAULT '[]'")
+      }
+      if (!this.sql.exec("SELECT key FROM settings WHERE key = ?", mediaRefresh).toArray().length) {
+        this.sql.exec("UPDATE feeds SET due_at = 0, etag = NULL, last_modified = NULL WHERE active = 1")
+        this.sql.exec("INSERT INTO settings (key) VALUES (?)", mediaRefresh)
+      }
+    })
     this.repairMailLayout()
     const imageRefresh = "quad9-image-refresh-v1"
     if (!this.sql.exec("SELECT key FROM settings WHERE key = ?", imageRefresh).toArray().length) {
@@ -268,20 +280,21 @@ export class Store {
       const current = this.sql.exec<{ id: number }>(
         "SELECT id FROM items WHERE feed_id = ? AND guid = ?", id, entry.guid,
       ).toArray()[0]
+      const enclosures = JSON.stringify(entry.enclosures)
       if (!current) {
         if (mailed && isTeaser(entry.html, entry.url)) continue
         this.sql.exec(`
-          INSERT INTO items (feed_id, guid, title, url, author, published, added_at, modified_at, html)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, id, entry.guid, entry.title, entry.url, entry.author, entry.published ?? now, now, now, entry.html)
+          INSERT INTO items (feed_id, guid, title, url, author, published, added_at, modified_at, html, enclosures)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, id, entry.guid, entry.title, entry.url, entry.author, entry.published ?? now, now, now, entry.html, enclosures)
       } else {
         this.sql.exec(`
           UPDATE items SET title = ?, url = ?, author = ?, published = COALESCE(?, published),
-            modified_at = ?, html = ?, archived = 0
+            modified_at = ?, html = ?, enclosures = ?, archived = 0
           WHERE id = ? AND emailed = 0 AND (archived = 1 OR title != ? OR url != ? OR author != ?
-            OR published != COALESCE(?, published) OR html != ?)
-        `, entry.title, entry.url, entry.author, entry.published, now, entry.html,
-        current.id, entry.title, entry.url, entry.author, entry.published, entry.html)
+            OR published != COALESCE(?, published) OR html != ? OR enclosures != ?)
+        `, entry.title, entry.url, entry.author, entry.published, now, entry.html, enclosures,
+        current.id, entry.title, entry.url, entry.author, entry.published, entry.html, enclosures)
       }
     }
     if (!snapshot.complete) return

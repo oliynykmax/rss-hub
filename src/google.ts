@@ -112,6 +112,7 @@ function wireItem(item: Item) {
     summary: { content: item.html },
     content: { content: item.html },
     author: item.author,
+    enclosure: JSON.parse(item.enclosures),
     categories,
     origin: { streamId: `feed/${item.feed_id}`, htmlUrl: item.site, title: item.feed_title },
   }

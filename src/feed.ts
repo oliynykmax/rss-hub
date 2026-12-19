@@ -31,6 +31,8 @@ export function feedUrl(value: string): string {
   return url.href
 }
 
+export interface Enclosure { href: string; type: string; length?: number }
+
 interface Entry {
   guid: string
   title: string
@@ -38,6 +40,7 @@ interface Entry {
   author: string
   published: number | null
   html: string
+  enclosures: Enclosure[]
 }
 
 interface Metadata {
@@ -64,22 +67,41 @@ interface XmlNode {
 function xmlTree(xml: string, url: string): XmlNode {
   const root: XmlNode = { name: "", attributes: {}, parts: [], base: url }
   const stack = [root]
+  const namespaces: Record<string, string>[] = [{}]
+  const canonicalNamespaces: Record<string, string> = {
+    "http://www.w3.org/2005/Atom": "",
+    "http://search.yahoo.com/mrss/": "media:",
+    "http://purl.org/rss/1.0/modules/content/": "content:",
+    "http://purl.org/dc/elements/1.1/": "dc:",
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#": "rdf:",
+    "http://purl.org/rss/1.0/": "",
+  }
   let nodes = 0
   const parser = new SaxesParser()
   parser.on("doctype", () => { throw new Error("Feed XML contains a document type.") })
   parser.on("opentag", tag => {
     if (++nodes > 20_000 || stack.length > 48) throw new Error("Feed XML is too complex.")
     const parent = stack.at(-1)!
+    const ns = Object.create(namespaces.at(-1)!) as Record<string, string>
+    for (const [key, value] of Object.entries(tag.attributes)) {
+      if (key === "xmlns" || key.startsWith("xmlns:")) Object.defineProperty(ns, key === "xmlns" ? "" : key.slice(6), { value })
+    }
+    const separator = tag.name.indexOf(":")
+    const prefix = separator < 0 ? "" : tag.name.slice(0, separator)
+    const local = tag.name.slice(separator + 1)
+    const canonical = canonicalNamespaces[ns[prefix]]
+    const name = canonical === undefined ? tag.name.toLowerCase().replace(/^atom:/, "") : canonical + local.toLowerCase()
     const node: XmlNode = {
-      name: tag.name.toLowerCase().replace(/^atom:/, ""),
+      name,
       attributes: tag.attributes,
       parts: [],
       base: publicUrl(tag.attributes["xml:base"], parent.base)?.href || parent.base,
     }
     parent.parts.push(node)
     stack.push(node)
+    namespaces.push(ns)
   })
-  parser.on("closetag", () => { stack.pop() })
+  parser.on("closetag", () => { stack.pop(); namespaces.pop() })
   const addText = (part: string) => { stack.at(-1)!.parts.push(part) }
   parser.on("text", addText)
   parser.on("cdata", addText)
@@ -197,6 +219,65 @@ function htmlLink(node: XmlNode): string {
   return link ? publicUrl(link.attributes.href || nodeText(link).trim(), link.base)?.href ?? "" : ""
 }
 
+function declaredImage(src: string, articleURL: string): string | undefined {
+  const article = publicUrl(articleURL)
+  const target = publicUrl(src)
+  if (article?.origin === "https://quad9.net") return quad9Image(src, articleURL)
+  if (target?.protocol !== "https:" || target.search || target.hash) return
+  if (article?.origin === "https://www.youtube.com") {
+    const video = article.pathname === "/watch" ? article.searchParams.get("v") ?? "" : /^\/(?:shorts|live)\/([A-Za-z0-9_-]{11})$/.exec(article.pathname)?.[1] ?? ""
+    if (/^[A-Za-z0-9_-]{11}$/.test(video) && /^i(?:[1-4])?\.ytimg\.com$/.test(target.hostname) &&
+        target.pathname.startsWith("/vi/" + video + "/") &&
+        /^\/vi\/[A-Za-z0-9_-]{11}\/[a-z0-9_]+\.jpg$/i.test(target.pathname)) return target.href
+  }
+  return
+}
+
+function mediaFields(row: XmlNode, articleURL: string): { description: string; images: string[]; attachments: string[]; enclosures: Enclosure[] } {
+  const groups = [row, ...children(row, "media:group")]
+  const media = groups.flatMap(group => children(group, "media:content"))
+  const containers = [...groups, ...media]
+  const description = containers.map(group => child(group, "media:description")).find(Boolean)
+  const thumbnails = containers.flatMap(group => children(group, "media:thumbnail"))
+  const enclosureNodes = [...children(row, "enclosure"), ...children(row, "link").filter(node => node.attributes.rel === "enclosure"), ...media]
+  const enclosures: Enclosure[] = []
+  const imageSources = [...thumbnails, ...enclosureNodes.filter(node => node.attributes.type?.startsWith("image/") || node.attributes.medium === "image")]
+  const images = new Set<string>()
+  const attachments = new Set<string>()
+  for (const node of imageSources) {
+    const dims = [node.attributes.width, node.attributes.height]
+    if (dims.some(value => value && /^\d+$/.test(value) && Number(value) <= 32)) continue
+    const href = publicUrl(node.attributes.url || node.attributes.href || "", node.base)
+    if (href?.protocol !== "https:") continue
+    const image = declaredImage(href.href, articleURL)
+    if (image) images.add(image)
+    // Do not load arbitrary third-party images automatically. Explicitly declared images remain accessible by link.
+    else if (node.name !== "media:thumbnail" && !/pixel|beacon|tracking|1x1/i.test(href.pathname)) attachments.add(href.href)
+    if (images.size >= 4 || attachments.size >= 8) break
+  }
+  for (const node of enclosureNodes) {
+    const href = publicUrl(node.attributes.url || node.attributes.href || "", node.base)
+    const type = (node.attributes.type ?? "").split(";")[0].toLowerCase()
+    if (href?.protocol !== "https:") continue
+    if (!/^(?:audio|video|image)\/[a-z0-9.+-]+$/.test(type)) {
+      if (node.name === "enclosure" || node.name === "link") {
+        if (attachments.size < 8) attachments.add(href.href)
+      }
+      continue
+    }
+    if (type.startsWith("image/") && !images.has(href.href)) continue
+    if (enclosures.some(item => item.href === href.href)) continue
+    const length = Number(node.attributes.length ?? node.attributes.filesize)
+    enclosures.push({ href: href.href, type, ...(Number.isSafeInteger(length) && length >= 0 ? { length } : {}) })
+    if (!type.startsWith("image/") && attachments.size < 8) attachments.add(href.href)
+    if (enclosures.length >= 8) break
+  }
+  const html = description ? (description.attributes.type === "html"
+    ? articleHtml(description, false, articleURL)
+    : articleHtml(description, true, articleURL)) : ""
+  return { description: html, images: [...images], attachments: [...attachments], enclosures }
+}
+
 async function parseFeed(xml: string, url: string): Promise<Metadata> {
   const root = xmlTree(xml, url)
   const atom = root?.name === "feed"
@@ -207,11 +288,13 @@ async function parseFeed(xml: string, url: string): Promise<Metadata> {
   const rows = root.name === "rdf:rdf" ? children(root, "item") : children(channel, atom ? "entry" : "item")
   for (const row of rows.slice(0, MAX_ENTRIES)) {
     const title = titleText(child(row, "title"))
-    const url = htmlLink(row)
+    const guidNode = child(row, "guid")
+    const guidLink = guidNode && guidNode.attributes.isPermaLink?.toLowerCase() !== "false" ? publicUrl(nodeText(guidNode).trim())?.href : undefined
+    const url = htmlLink(row) || (!atom ? guidLink ?? "" : "")
     const rawDate = nodeText(child(row, "pubdate", "published", "date", "dc:date") ?? child(row, "updated")).trim()
     const parsedDate = Date.parse(rawDate)
     const published = Number.isFinite(parsedDate) && parsedDate >= 0 ? Math.floor(parsedDate / 1000) : null
-    const authorNode = child(row, "author", "dc:creator", "creator")
+    const authorNode = child(row, "author", "dc:creator", "creator") ?? (atom ? child(channel, "author") : undefined)
     const author = authorNode ? titleText(child(authorNode, "name") ?? authorNode) : ""
     const rawGuid = nodeText(child(row, atom ? "id" : "guid")).trim()
     const guid = rawGuid.length > 1_500 ? `hash:${await hexHash(rawGuid)}`
@@ -220,9 +303,15 @@ async function parseFeed(xml: string, url: string): Promise<Metadata> {
       : `fallback:${await hexHash(JSON.stringify([title, rawDate, author, nodeText(child(row, "description", "summary")).slice(0, 500)]))}`
     if (seen.has(guid)) continue
     seen.add(guid)
-    const content = atom ? child(row, "content") ?? child(row, "summary")
-      : child(row, "content:encoded", "encoded") ?? child(row, "description", "summary")
-    entries.push({ guid, title: title || "Untitled", url, author, published, html: articleHtml(content, atom, url) })
+    const content = atom ? child(row, "content") : child(row, "content:encoded", "encoded")
+    const fallback = child(row, "description", "summary")
+    const body = articleHtml(content, atom, url) || articleHtml(fallback, atom, url)
+    const media = mediaFields(row, url)
+    const main = body || media.description
+    const graphics = media.images.filter(src => !main.includes(escapeHtml(src))).map(src => `<img src="${escapeHtml(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")
+    const links = media.attachments.filter(src => !main.includes(escapeHtml(src))).map(src => `<p><a href="${escapeHtml(src)}" rel="noopener noreferrer" target="_blank">Open attachment</a></p>`).join("")
+    const html = graphics + main + links
+    entries.push({ guid, title: title || "Untitled", url, author, published, html: html.slice(0, MAX_ARTICLE), enclosures: media.enclosures })
   }
   const iconNode = atom ? child(channel, "icon", "logo") : child(child(channel, "image") ?? channel, "url")
   const icon = publicUrl(nodeText(iconNode).trim(), iconNode?.base ?? url)
