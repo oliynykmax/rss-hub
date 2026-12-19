@@ -2,8 +2,9 @@ import { DurableObject } from "cloudflare:workers";
 
 const source = "https://quad9.net/news/";
 const logo = "https://quad9.net/icons/icon_64x64.a811cc.png";
-const key = "feed-v3.xml";
-const priorKey = "feed-v2.xml";
+const key = "feed-v4.xml";
+const priorKey = "feed-v3.xml";
+const license = "https://creativecommons.org/licenses/by-nc-sa/4.0/";
 const interval = 6 * 60 * 60 * 1000;
 const sel = "main.news article";
 const named = {amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" ",rsquo:"’",lsquo:"‘",rdquo:"”",ldquo:"“",ndash:"–",mdash:"—",hellip:"…"};
@@ -100,7 +101,7 @@ async function article(item) {
   }}).transform(new Response(contents,{headers:{"content-type":"text/html; charset=utf-8"}})));
   const body=cleaned.replace(/<!--[\s\S]*?-->/g,"").trim();
   if(!body.replace(/<[^>]*>/g,"").trim())throw Error("Empty Quad9 article body");
-  return body+'<p>By Quad9. <a href="'+xml(item.url)+'">Original article</a>. HTML adapted for RSS. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>.</p>';
+  return body;
 }
 
 async function refresh(env) {
@@ -114,13 +115,13 @@ async function refresh(env) {
   }
   if(!entries.some(x=>x.body))throw Error("No Quad9 article bodies could be refreshed");
   const output='<?xml version="1.0" encoding="UTF-8"?>\n'+
-    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>\n'+
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:creativeCommons="http://backend.userland.com/creativeCommonsRssModule"><channel>\n'+
     '<title>Quad9 News</title><link>'+source+'</link>\n'+
     '<image><url>'+logo+'</url><title>Quad9 News</title><link>'+source+'</link><width>64</width><height>64</height></image>\n'+
-    '<description>Unofficial feed of Quad9 news and press releases. Articles are published by Quad9.</description><language>en</language>\n'+
+    '<description>Unofficial feed of Quad9 news and press releases. Articles are published by Quad9; HTML adapted for RSS under CC BY-NC-SA 4.0.</description><language>en</language><copyright>Quad9. HTML adapted for RSS; CC BY-NC-SA 4.0.</copyright><creativeCommons:license>'+license+'</creativeCommons:license>\n'+
     '<atom:link href="'+xml(feed)+'" rel="self" type="application/rss+xml"/>\n'+
     '<lastBuildDate>'+new Date(entries[0].stamp).toUTCString()+'</lastBuildDate><ttl>360</ttl>\n'+
-    entries.map(x=>'<item><title>'+xml(x.title)+'</title><link>'+xml(x.url)+'</link><guid isPermaLink="true">'+xml(x.url)+'</guid><pubDate>'+new Date(x.stamp).toUTCString()+'</pubDate>'+(x.category?'<category>'+xml(x.category)+'</category>':'')+(x.summary?'<description>'+xml(x.summary)+'</description>':'')+(x.body?'<content:encoded>'+xml(x.body)+'</content:encoded>':'')+'</item>').join('\n')+
+    entries.map(x=>'<item><title>'+xml(x.title)+'</title><link>'+xml(x.url)+'</link><guid isPermaLink="true">'+xml(x.url)+'</guid><dc:creator>Quad9</dc:creator><dc:rights>HTML adapted for RSS; CC BY-NC-SA 4.0 ('+license+')</dc:rights><creativeCommons:license>'+license+'</creativeCommons:license><pubDate>'+new Date(x.stamp).toUTCString()+'</pubDate>'+(x.category?'<category>'+xml(x.category)+'</category>':'')+(x.summary?'<description>'+xml(x.summary)+'</description>':'')+(x.body?'<content:encoded>'+xml(x.body)+'</content:encoded>':'')+'</item>').join('\n')+
     '\n</channel></rss>\n';
   const previous=await env.SNAPSHOT.get(key);
   if(previous!==output)await env.SNAPSHOT.put(key,output);
