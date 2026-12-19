@@ -55,5 +55,9 @@ This Worker does not subscribe the private reader to anything.
    Alternatively point your client at `/feed.xml` on the Quad9 Worker's
    `workers.dev` hostname and set `FEED_URL` accordingly.
 
+Clients such as Read You discover favicons at the feed hostname, rather than
+reading RSS’s channel image. The dedicated Worker serves `/favicon.ico` for
+that case without needing to replace the private reader’s favicon.
+
 The first successful request seeds the feed and starts the alarm. If Quad9 is
 unavailable, the worker continues serving its last successful snapshot.

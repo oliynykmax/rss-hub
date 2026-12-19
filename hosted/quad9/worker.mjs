@@ -112,6 +112,7 @@ async function refresh(env) {
 export default {
   async fetch(request,env) {
     const path=new URL(request.url).pathname;
+    if(path==="/favicon.ico"&&["GET","HEAD"].includes(request.method))return Response.redirect(logo,302);
     if(path!=="/"&&path!=="/feed.xml"&&path!=="/hosted/quad9/feed.xml"&&path!=="/hosted/quad9/")return new Response("Not found",{status:404});
     if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{allow:"GET, HEAD"}});
     try{

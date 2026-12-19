@@ -42,5 +42,8 @@ test("hosted Quad9 serves public RSS and leaves unrelated paths alone", async t 
   for (const noise of ["Site navigation", "Back to news", "Duplicate headline", "Site footer", "doNotInclude"]) assert.ok(!body.includes(noise), noise)
   assert.equal((body.match(/<item>/g) ?? []).length, 2)
   assert.equal(await (await mf.dispatchFetch(origin + "/feed.xml")).text(), body)
+  const favicon = await mf.dispatchFetch(origin + "/favicon.ico", { redirect: "manual" })
+  assert.equal(favicon.status, 302)
+  assert.match(favicon.headers.get("location"), /^https:\/\/quad9\.net\/icons\//)
   assert.equal((await mf.dispatchFetch(origin + "/api/web/feeds")).status, 404)
 })
