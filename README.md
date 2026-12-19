@@ -65,3 +65,6 @@ that case without needing to replace the private reader’s favicon.
 
 The first successful request seeds the feed and starts the alarm. If Quad9 is
 unavailable, the worker continues serving its last successful snapshot.
+
+The Quad9 Worker disables invocation logs and traces. It logs only the result
+of its scheduled refresh, not visitor requests or headers.

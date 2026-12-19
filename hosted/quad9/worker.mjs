@@ -91,7 +91,7 @@ async function refresh(env) {
   const entries=[...new Map(pages.flat().map(x=>[x.url,x])).values()].sort((a,b)=>b.stamp-a.stamp);
   for(let i=0;i<entries.length;i+=4){
     await Promise.all(entries.slice(i,i+4).map(async x=>{
-      try{x.body=await article(x);}catch(error){console.warn("Quad9 article fallback",x.url,String(error));}
+      try{x.body=await article(x);}catch{ /* publisher summary remains */ }
     }));
   }
   if(!entries.some(x=>x.body))throw Error("No Quad9 article bodies could be refreshed");
@@ -106,7 +106,6 @@ async function refresh(env) {
     '\n</channel></rss>\n';
   const previous=await env.SNAPSHOT.get(key);
   if(previous!==output)await env.SNAPSHOT.put(key,output);
-  console.log(JSON.stringify({event:"quad9_feed_refresh",entries:entries.length,changed:previous!==output}));
   return output;
 }
 export default {
@@ -118,8 +117,7 @@ export default {
     try{
       const data=await env.SNAPSHOT.get(key)??await env.TIMER.getByName('quad9').bootstrap().catch(async error=>{const previous=await env.SNAPSHOT.get(priorKey);if(previous===null)throw error;return previous;});
       return new Response(request.method==="HEAD"?null:data,{headers:{"content-type":"application/rss+xml; charset=utf-8","cache-control":"public, max-age=900","x-content-type-options":"nosniff"}});
-    }catch(error){
-      console.error("Quad9 feed unavailable",error);
+    }catch{
       return new Response("Feed unavailable. Try again shortly.",{status:503,headers:{"retry-after":"900"}});
     }
   }
@@ -153,5 +151,12 @@ export class FeedTimer extends DurableObject {
     }
     return this.inFlight;
   }
-  async alarm(){await this.run();}
+  async alarm(){
+    try{
+      await this.run();
+      console.log(JSON.stringify({event:"quad9_feed_refresh",ok:true}));
+    }catch{
+      console.error(JSON.stringify({event:"quad9_feed_refresh",ok:false}));
+    }
+  }
 }
