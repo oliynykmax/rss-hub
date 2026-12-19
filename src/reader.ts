@@ -52,7 +52,7 @@ export class Reader extends DurableObject<Env> {
     }
     const iconFeed = this.store.iconDue()
     if (iconFeed && this.store.claimIcon(iconFeed)) {
-      const icon = await fetchIcon(iconFeed.site || iconFeed.url)
+      const icon = await fetchIcon(iconFeed.site || iconFeed.url, iconFeed.icon_source)
       if (icon) this.store.saveIcon(iconFeed.id, icon)
     }
     const next = await this.schedule()

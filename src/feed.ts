@@ -43,6 +43,7 @@ interface Entry {
 interface Metadata {
   title: string
   site: string
+  icon: string
   entries: Entry[]
   complete: boolean
 }
@@ -223,7 +224,10 @@ async function parseFeed(xml: string, url: string): Promise<Metadata> {
       : child(row, "content:encoded", "encoded") ?? child(row, "description", "summary")
     entries.push({ guid, title: title || "Untitled", url, author, published, html: articleHtml(content, atom, url) })
   }
-  return { title: titleText(child(channel, "title")) || new URL(url).hostname, site: htmlLink(channel), entries, complete: rows.length <= MAX_ENTRIES }
+  const iconNode = atom ? child(channel, "icon", "logo") : child(child(channel, "image") ?? channel, "url")
+  const icon = publicUrl(nodeText(iconNode).trim(), iconNode?.base ?? url)
+  return { title: titleText(child(channel, "title")) || new URL(url).hostname, site: htmlLink(channel),
+    icon: icon?.protocol === "https:" ? icon.href : "", entries, complete: rows.length <= MAX_ENTRIES }
 }
 
 export async function fetchFeed(url: string, etag?: string | null, modified?: string | null): Promise<Snapshot> {
@@ -314,7 +318,21 @@ async function download(target: string, accept: string, limit: number): Promise<
   throw new Error("Too many icon redirects.")
 }
 
-export async function fetchIcon(site: string): Promise<FeedIcon | undefined> {
+async function downloadIcon(link: string): Promise<FeedIcon | undefined> {
+  const target = publicUrl(link)
+  if (target?.protocol !== "https:") return
+  try {
+    const { bytes } = await download(target.href, "image/png,image/jpeg,image/webp,image/gif", MAX_ICON_BYTES)
+    const type = sniffImage(bytes)
+    if (type) return { type, data: bytes.buffer as ArrayBuffer }
+  } catch {}
+}
+
+export async function fetchIcon(site: string, declared = ""): Promise<FeedIcon | undefined> {
+  if (declared) {
+    const icon = await downloadIcon(declared)
+    if (icon) return icon
+  }
   const page = publicUrl(site)
   if (!page) return
   let links: string[]
@@ -325,14 +343,7 @@ export async function fetchIcon(site: string): Promise<FeedIcon | undefined> {
     return
   }
   for (const link of links) {
-    const target = publicUrl(link)
-    if (!target) continue
-    try {
-      const { bytes } = await download(target.href, "image/png,image/jpeg,image/webp,image/gif", MAX_ICON_BYTES)
-      const type = sniffImage(bytes)
-      if (type) return { type, data: bytes.buffer as ArrayBuffer }
-    } catch {
-      continue
-    }
+    const icon = await downloadIcon(link)
+    if (icon) return icon
   }
 }

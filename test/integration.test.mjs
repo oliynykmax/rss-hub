@@ -365,14 +365,21 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   fetchMock.get("https://rss.fixture.org").intercept({ path: "/hosted/quad9/feed.xml" }).reply(200,
     `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
     <title>Quad9 News</title><link>https://quad9.net/news/</link>
+    <image><url>https://quad9.net/icons/quad9.png</url></image>
     <item><title>Quad9 report</title><link>${articleURL}</link><guid>${articleURL}</guid>
     <content:encoded><![CDATA[<figure><img src="${cover}" alt="Cover" onerror="evil()"></figure>
     <p>Full article in the reader.</p><img src="${chart}" alt="Data chart"><p>Original references.</p>
     <img src="https://tracker.example.org/pixel.png"><img width="1" src="${articleURL}pixel.png">
     <img src="${chart}?token=tracking"><img src="https://quad9.net/other/pixel.png">]]></content:encoded></item>
     </channel></rss>`)
+  fetchMock.get("https://quad9.net").intercept({ path: "/icons/quad9.png" }).reply(200, png, { headers: { "content-type": "image/png" } })
   const q9 = await (await gPost("subscription/quickadd", [["quickadd", hosted]])).json()
   assert.equal(q9.numResults, 1)
+  const q9Sub = await until(() => gGet("subscription/list?output=json").then(response => response.json()), value => value.subscriptions.some(feed => feed.id === q9.streamId && feed.iconUrl))
+  const q9Icon = await dispatch(new URL(q9Sub.subscriptions.find(feed => feed.id === q9.streamId).iconUrl).pathname)
+  assert.equal(q9Icon.status, 200)
+  assert.equal(q9Icon.headers.get("content-type"), "image/png")
+  assert.deepEqual(Buffer.from(await q9Icon.arrayBuffer()), png)
   const [q9item] = await gContents((await ids({ s: q9.streamId })).itemRefs.map(x => x.id))
   assert.equal(q9item.summary.content, q9item.content.content)
   assert.ok(q9item.summary.content.includes(cover))

@@ -22,6 +22,7 @@ export interface Feed extends Record<string, SqlStorageValue> {
   error: string | null
   failures: number
   revision: number
+  icon_source: string
   icon_key: string | null
   icon_try: number
   icon_failures: number
@@ -77,6 +78,7 @@ export class Store {
         error TEXT,
         failures INTEGER NOT NULL DEFAULT 0,
         revision INTEGER NOT NULL DEFAULT 0,
+        icon_source TEXT NOT NULL DEFAULT '',
         icon_key TEXT,
         icon_try INTEGER NOT NULL DEFAULT 0,
         icon_failures INTEGER NOT NULL DEFAULT 0
@@ -118,6 +120,17 @@ export class Store {
         ALTER TABLE feeds ADD COLUMN icon_try INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE feeds ADD COLUMN icon_failures INTEGER NOT NULL DEFAULT 0`)
     }
+    const iconMigration = "declared-feed-icon-v1"
+    this.storage.transactionSync(() => {
+      if (!this.sql.exec<{ name: string }>("PRAGMA table_info(feeds)").toArray().some(column => column.name === "icon_source")) {
+        this.sql.exec("ALTER TABLE feeds ADD COLUMN icon_source TEXT NOT NULL DEFAULT ''")
+      }
+      if (!this.sql.exec("SELECT key FROM settings WHERE key = ?", iconMigration).toArray().length) {
+        this.sql.exec(`UPDATE feeds SET due_at = 0, etag = NULL, last_modified = NULL, icon_try = 0, icon_failures = 0
+          WHERE active = 1 AND NOT EXISTS (SELECT 1 FROM feed_icons WHERE feed_id = feeds.id)`)
+        this.sql.exec("INSERT INTO settings (key) VALUES (?)", iconMigration)
+      }
+    })
     if (!this.sql.exec<{ name: string }>("PRAGMA table_info(items)").toArray().some(column => column.name === "emailed")) {
       this.sql.exec("ALTER TABLE items ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0")
     }
@@ -247,8 +260,9 @@ export class Store {
     if (mailed) this.hideTeasers(id)
     if (snapshot.status === "unchanged") return
     this.sql.exec(`UPDATE feeds SET title = ?, site = ?, etag = ?, last_modified = ?,
-        icon_try = CASE WHEN site != ? THEN 0 ELSE icon_try END WHERE id = ?`,
-      snapshot.title, snapshot.site, snapshot.etag, snapshot.modified, snapshot.site, id)
+        icon_try = CASE WHEN site != ? OR icon_source != ? THEN 0 ELSE icon_try END,
+        icon_source = ? WHERE id = ?`,
+      snapshot.title, snapshot.site, snapshot.etag, snapshot.modified, snapshot.site, snapshot.icon, snapshot.icon, id)
     const entries = snapshot.entries.slice().reverse().sort((a, b) => (a.published ?? now) - (b.published ?? now))
     for (const entry of entries) {
       const current = this.sql.exec<{ id: number }>(

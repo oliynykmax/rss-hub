@@ -15,6 +15,11 @@ const response = await fetch(feed, { headers: { "User-Agent": "Quad9NewsRSS/1.0"
 if (!response.ok || !response.headers.get("content-type")?.includes("xml")) throw Error("Public fixture unavailable")
 const xml = await response.text()
 if (xml.length > 2_000_000) throw Error("Public fixture too large")
+const iconUrl = xml.match(/<image><url>(https:\/\/quad9\.net\/icons\/[^<]+\.png)<\/url>/)?.[1]
+if (!iconUrl) throw Error("Public fixture has no Quad9 icon")
+const iconResponse = await fetch(iconUrl, { signal: AbortSignal.timeout(15_000) })
+const icon = await iconResponse.arrayBuffer()
+if (!iconResponse.ok || iconResponse.headers.get("content-type") !== "image/png" || icon.byteLength > 64 * 1024) throw Error("Public fixture icon unavailable")
 
 const temp = await mkdtemp(join(tmpdir(), "rss-synced-quad9-"))
 const username = "fixture-reader"
@@ -34,6 +39,7 @@ try {
       routerConfig: { invoke_user_worker_ahead_of_assets: true, has_user_worker: true } },
     outboundService: request => request.url === feed
       ? new Response(xml, { headers: { "content-type": "application/rss+xml" } })
+      : request.url === iconUrl ? new Response(icon.slice(0), { headers: { "content-type": "image/png" } })
       : new Response("No fixture asset", { status: 404 }),
   })
   await mf.ready
