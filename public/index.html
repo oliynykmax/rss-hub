@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RSS Reader</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/reader.css">
+  <script type="module" src="/reader.js"></script>
+</head>
+<body>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Feeds">
+      <header class="brand"><img src="/icon.svg" alt="" width="24" height="24"><h1>RSS Reader</h1></header>
+      <nav class="views" aria-label="Article views">
+        <button type="button" data-view="unread" aria-current="true">Unread</button>
+        <button type="button" data-view="all">All articles</button>
+        <button type="button" data-view="starred">Starred</button>
+      </nav>
+      <div class="section-title"><h2>Feeds</h2><button id="manage" class="icon-button" type="button" aria-label="Manage feeds" title="Manage feeds">+</button></div>
+      <nav id="feeds" aria-label="Subscriptions"></nav>
+      <div class="sidebar-footer">
+        <button id="refresh" type="button">Refresh feeds</button>
+        <form action="/logout" method="post"><button type="submit">Sign out</button></form>
+      </div>
+    </aside>
+    <main class="list-pane" id="list-pane">
+      <header class="pane-header"><h2 id="view-title">Unread</h2></header>
+      <p id="status" role="status"></p>
+      <div id="items" aria-label="Articles"></div>
+      <button id="more" type="button" hidden>Load more</button>
+    </main>
+    <section class="reader-pane" aria-label="Article reader">
+      <header class="reader-toolbar" id="reader-toolbar" hidden>
+        <button id="back" type="button">Back to articles</button>
+        <button id="read-toggle" type="button"></button>
+        <button id="star-toggle" type="button"></button>
+      </header>
+      <article id="article"><p class="placeholder">Select an article to read.</p></article>
+    </section>
+  </div>
+  <dialog id="manage-dialog">
+    <header class="section-title"><h2>Manage feeds</h2><button type="button" id="close-manage">Close</button></header>
+    <form id="add-feed">
+      <label for="feed-url">Feed URL</label>
+      <div class="input-row">
+        <input id="feed-url" name="url" type="url" required placeholder="https://example.com/feed.xml">
+        <button type="submit">Subscribe</button>
+      </div>
+    </form>
+    <p id="manage-status" role="status"></p>
+    <ul id="managed-feeds"></ul>
+  </dialog>
+</body>
+</html>
