@@ -311,9 +311,11 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   const signedRedirect = slug => redirect(slug).replace(/(\/redirect\/2\/[^.?]+)(\?.*)?$/, "$1.FI8CBBtCWEKC9oxE6FGo1Dv07kAu6LWd47ckminz94s")
   const substackMail = (slug, heading) => `<!doctype html><html><body><a href="${signedRedirect(slug)}">View in browser</a>
     <blockquote class="gmail_quote"><table width="720" role="presentation"><tbody><tr><td>
-    <div class="markdown"><h2>${heading}</h2><p>Mailed full text.</p><blockquote>A real quote.</blockquote>
+    <div class="post typography"><div class="body markup"><h2>${heading}</h2><p>Mailed full text.</p><p>${"Deep body material. ".repeat(90)}Final paragraph marker.</p><blockquote>A real quote.</blockquote>
+    <figure><img class="wide-image" src="https://substackcdn.com/image/fetch/w_1100/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F12345678-1234-1234-1234-123456789abc_1200x800.png" alt="Data chart" onerror="evil()"><figcaption>Chart caption.</figcaption></figure>
+    <img src="https://eotrx.substackcdn.com/o/p.gif?token=private" width="1"><img src="https://substackcdn.com/image/fetch/w_1100/https%3A%2F%2Ftracker.example.org%2Fpixel.png">
     <table><tr><th>Month</th><th>Count</th></tr><tr><td>June</td><td>12</td></tr></table>
-    </div></td></tr></tbody></table></blockquote><a href="https://outside.example.org/ref">Outside</a></body></html>`
+    </div></div></td></tr></tbody></table></blockquote><a href="https://outside.example.org/ref">Outside newsletter wrapper</a></body></html>`
   await sendMail(mail(substackMail("paid-deep-dive", "Deep dive"), "pragmaticengineer@substack.com"), "pragmaticengineer@substack.com")
   await until(itemCount, count => count === before + 2)
   const deepDive = await webJson(`items/${Number((await ids({ s: rssSub.id })).itemRefs[0].id)}`)
@@ -321,6 +323,12 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   assert.match(deepDive.html, /<h2>Deep dive<\/h2>/)
   const [capyDeepDive] = await gContents([deepDive.id])
   assert.equal(capyDeepDive.content.content, deepDive.html)
+  assert.equal(capyDeepDive.summary.content, deepDive.html)
+  assert.match(capyDeepDive.summary.content, /Final paragraph marker/)
+  assert.match(deepDive.html, /<img[^>]+src="https:\/\/substack-post-media\.s3\.amazonaws\.com\/public\/images\//)
+  assert.match(deepDive.html, /alt="Data chart"/)
+  assert.match(deepDive.html, /Chart caption/)
+  assert.doesNotMatch(deepDive.html, /Outside newsletter wrapper|token=private|tracker\.example|onerror=/)
   assert.equal((deepDive.html.match(/<table>/g) ?? []).length, 1)
   assert.doesNotMatch(deepDive.html, /<(?:table|blockquote)>(?:(?!<\/(?:table|blockquote)>)[\s\S])*Mailed full text/)
   assert.match(deepDive.html, /<blockquote>A real quote.<\/blockquote>/)

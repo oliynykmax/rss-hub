@@ -102,6 +102,7 @@ h1, h2 { line-height: 1.2; }
 .article-body h1, .article-body h2, .article-body h3 { margin: 1.2em 0 .5em; }
 .article-body blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: 1rem; }
 .article-body pre { white-space: pre-wrap; font-size: .85em; background: var(--canvas); padding: .8rem; }
+.article-body img { display: block; max-width: 100%; height: auto; margin: 0 auto 1em; }
 .article-body table { display: block; max-width: 100%; overflow: auto; }
 .article-body th, .article-body td { padding: .3rem .6rem; border: 1px solid var(--line); }
 dialog {

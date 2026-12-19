@@ -101,7 +101,6 @@ function wireItem(item: Item) {
   for (const label of JSON.parse(item.labels) as string[]) {
     if (label !== item.category) categories.push(labelPrefix + label)
   }
-  const summary = item.html.replace(/<[^>]*>/g, " ").replace(/\s+/gu, " ").trim().slice(0, 1_000)
   return {
     id: itemPrefix + item.id.toString(16).padStart(16, "0"),
     title: item.title,
@@ -110,7 +109,7 @@ function wireItem(item: Item) {
     published: item.published,
     canonical,
     alternate: canonical.map(link => ({ ...link, type: "text/html" })),
-    summary: { content: summary },
+    summary: { content: item.html },
     content: { content: item.html },
     author: item.author,
     categories,

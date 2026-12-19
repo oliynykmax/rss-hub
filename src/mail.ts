@@ -81,7 +81,18 @@ function mailBody(doc: ReturnType<typeof parseDocument>, base: string): string {
     while (table.name !== "table" && table.parent?.type === "tag") table = table.parent
     if (layouts.has(table)) node.name = "div"
   }
-  return doc.children.map(node => cleanNode(node, base, 0)).join("").slice(0, MAX_ARTICLE).trim()
+  const hasClasses = (node: { attribs?: Record<string, string> }, ...classes: string[]) =>
+    classes.every(name => (node.attribs?.class ?? "").split(/\s+/u).includes(name))
+  const articleBodies = DomUtils.findAll(node => {
+    if (!hasClasses(node, "body", "markup")) return false
+    for (let parent = node.parent; parent?.type === "tag"; parent = parent.parent) {
+      if (hasClasses(parent, "post", "typography")) return true
+    }
+    return false
+  }, doc.children)
+  const article = articleBodies.sort((a, b) => DomUtils.textContent(b).length - DomUtils.textContent(a).length)[0]
+  const nodes = article ? article.children : doc.children
+  return nodes.map(node => cleanNode(node, base, 0, true)).join("").slice(0, MAX_ARTICLE).trim()
 }
 
 export function normalizeStoredMail(html: string, url: string): string {

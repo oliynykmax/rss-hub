@@ -163,7 +163,7 @@ function withSecurity(response: Response) {
   const headers = new Headers(response.headers)
   if (!headers.has("cache-control")) headers.set("cache-control", "no-store")
   headers.set("content-security-policy",
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://substack-post-media.s3.amazonaws.com; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
   headers.set("referrer-policy", "same-origin")
   headers.set("x-content-type-options", "nosniff")
   return new Response(response.body, { status: response.status, headers })

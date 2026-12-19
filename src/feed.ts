@@ -119,10 +119,28 @@ const readable = new Set((
 type HtmlNode = ReturnType<typeof parseDocument>["children"][number]
 const voidElement = new Set(["br", "hr"])
 
-export function cleanNode(node: HtmlNode, base: string, depth: number): string {
+function newsletterImage(src: string): string | undefined {
+  let target = publicUrl(src)
+  if (target?.hostname === "substackcdn.com" && target.pathname.startsWith("/image/fetch/") && !target.search && !target.hash) {
+    try { target = publicUrl(decodeURIComponent(target.pathname.split("/").at(-1) ?? "")) }
+    catch { return }
+  }
+  if (target?.protocol !== "https:" || target.hostname !== "substack-post-media.s3.amazonaws.com" ||
+      target.search || target.hash || !/^\/public\/images\/[0-9a-f-]{36}(?:_\d+x\d+)?\.(?:png|jpe?g|gif|webp|avif)$/i.test(target.pathname)) return
+  return target.href
+}
+
+export function cleanNode(node: HtmlNode, base: string, depth: number, newsletterImages = false): string {
   if (node.type === "text") return escapeHtml(node.data)
   if (node.type !== "tag" || depth > 64 || removeSubtree.has(node.name)) return ""
-  const inner = node.children.map(child => cleanNode(child, base, depth + 1)).join("")
+  if (node.name === "img" && newsletterImages) {
+    const dimensions = [node.attribs.width, node.attribs.height]
+    if (dimensions.some(value => value && /^\d+$/.test(value) && Number(value) <= 32)) return ""
+    const src = newsletterImage(node.attribs.src ?? "")
+    if (!src) return ""
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.attribs.alt ?? "")}" loading="lazy" referrerpolicy="no-referrer">`
+  }
+  const inner = node.children.map(child => cleanNode(child, base, depth + 1, newsletterImages)).join("")
   if (!readable.has(node.name)) return inner
   if (voidElement.has(node.name)) return `<${node.name}>`
   const href = node.name === "a" ? publicUrl(node.attribs.href, base) : undefined
