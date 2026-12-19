@@ -2,8 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 
 const source = "https://quad9.net/news/";
 const logo = "https://quad9.net/icons/icon_64x64.a811cc.png";
-const key = "feed-v2.xml";
-const priorKey = "feed-v1.xml";
+const key = "feed-v3.xml";
+const priorKey = "feed-v2.xml";
 const interval = 6 * 60 * 60 * 1000;
 const sel = "main.news article";
 const named = {amp:"&",lt:"<",gt:">",quot:'"',apos:"'",nbsp:" ",rsquo:"’",lsquo:"‘",rdquo:"”",ldquo:"“",ndash:"–",mdash:"—",hellip:"…"};
@@ -49,8 +49,8 @@ async function readPage(url) {
   });
 }
 
-const keptTags = new Set("p h2 h3 h4 h5 h6 ul ol li a strong b em i blockquote pre code br hr table thead tbody tr th td dl dt dd sup sub".split(" "));
-const removeTags = new Set("header h1 nav aside footer form script style template noscript iframe object embed img svg video audio canvas figure button input".split(" "));
+const keptTags = new Set("p h2 h3 h4 h5 h6 ul ol li a strong b em i blockquote pre code br hr table thead tbody tr th td dl dt dd sup sub figure figcaption img".split(" "));
+const removeTags = new Set("header h1 nav aside footer form script style template noscript iframe object embed svg video audio canvas button input".split(" "));
 async function boundedHtml(response) {
   const reader=response.body.getReader(), decoder=new TextDecoder();
   let total=0, result="";
@@ -73,6 +73,24 @@ async function article(item) {
     const tag=e.tagName;
     if(removeTags.has(tag)||(tag==="a" && (e.getAttribute("class")??"").split(/\s+/).includes("backlink"))){e.remove();return;}
     if(!keptTags.has(tag)){e.removeAndKeepContent();return;}
+    if(tag==="img"){
+      const src=e.getAttribute("src");
+      const alt=e.getAttribute("alt");
+      const title=e.getAttribute("title");
+      const base=new URL(item.url);
+      const target=src&&URL.canParse(src,base)?new URL(src,base):null;
+      if(!target||target.origin!==base.origin||target.username||target.password||
+         (!target.pathname.startsWith(base.pathname)&&!target.pathname.startsWith("/images/"))||
+         !/\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(target.pathname)||
+         target.search||target.hash||e.getAttribute("width")==="1"||e.getAttribute("height")==="1"){
+        e.remove();return;
+      }
+      for(const [name] of Array.from(e.attributes))e.removeAttribute(name);
+      e.setAttribute("src",target.href);
+      if(alt!==null)e.setAttribute("alt",alt);
+      if(title!==null)e.setAttribute("title",title);
+      return;
+    }
     const href=tag==="a"?e.getAttribute("href"):null;
     for(const [name] of Array.from(e.attributes))e.removeAttribute(name);
     if(href){

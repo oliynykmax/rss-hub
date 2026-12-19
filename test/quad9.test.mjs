@@ -19,7 +19,7 @@ test("hosted Quad9 serves public RSS and leaves unrelated paths alone", async t 
       const url = new URL(request.url)
       assert.equal(url.origin, "https://quad9.net")
       if (/^\/news\/(blog|press)\//.test(url.pathname)) {
-        const html = '<nav>Site navigation</nav><main class="news"><a class="backlink" href="/news/">Back to news</a><header>Published</header><h1>Duplicate headline</h1><p>Real <strong>article text</strong> with <a href="/news/">source link</a>.</p><script>doNotInclude()</script></main><footer>Site footer</footer>'
+        const html = '<nav>Site navigation</nav><main class="news"><a class="backlink" href="/news/">Back to news</a><header>Published</header><h1>Duplicate headline</h1><figure class="content-image"><img src="cover.png" onerror="badImage()"><figcaption>Cover caption</figcaption></figure><p>Real <strong>article text</strong> with <a href="/news/">source link</a>.</p><figure><img src="/news/blog/first/chart.png" alt="Traffic chart" width="800" onload="badImage()"><figcaption>Chart caption</figcaption></figure><img src="https://tracker.invalid/pixel.png"><img src="pixel.png" width="1"><img src="javascript:badImage()"><script>doNotInclude()</script></main><footer>Site footer</footer>'
         return new Response(html, { headers: { "content-type": "text/html" } })
       }
       const html = url.pathname === "/news/"
@@ -39,6 +39,16 @@ test("hosted Quad9 serves public RSS and leaves unrelated paths alone", async t 
   assert.ok(body.includes("<image><url>https://quad9.net/icons/"))
   assert.ok(body.includes("Real &lt;strong&gt;article text"))
   assert.ok(body.includes("https://quad9.net/news/"))
+  assert.ok(body.includes("https://quad9.net/news/blog/first/cover.png"))
+  assert.ok(body.includes("https://quad9.net/news/blog/first/chart.png"))
+  assert.ok(body.includes("Traffic chart"))
+  assert.ok(body.includes("Cover caption"))
+  assert.ok(body.includes("Chart caption"))
+  assert.ok(!body.includes("tracker.invalid"))
+  assert.ok(!body.includes("badImage"))
+  assert.ok(!body.includes("onload="))
+  assert.ok(!body.includes("pixel.png"))
+  assert.ok(!body.includes("width=&quot;800"))
   for (const noise of ["Site navigation", "Back to news", "Duplicate headline", "Site footer", "doNotInclude"]) assert.ok(!body.includes(noise), noise)
   assert.equal((body.match(/<item>/g) ?? []).length, 2)
   assert.equal(await (await mf.dispatchFetch(origin + "/feed.xml")).text(), body)
