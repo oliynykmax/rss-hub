@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomBytes } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -11,8 +12,8 @@ const origin = "https://reader.testing"
 const apiBase = "/api/greader.php/"
 const readerBase = apiBase + "reader/api/0/"
 const username = "fixture-user"
-const webPassword = "web fixture password"
-const capyPassword = "capy fixture password"
+const webPassword = randomBytes(18).toString("hex")
+const capyPassword = randomBytes(18).toString("hex")
 const itemPrefix = "tag:google.com,2005:reader/item/"
 const statePrefix = "user/-/state/com.google/"
 const itemTag = id => itemPrefix + BigInt(id).toString(16).padStart(16, "0")

@@ -25,13 +25,17 @@ Add a **FreshRSS** account. Enter the Worker origin as the server URL, `RSS_USER
 
 Run `bun run check` for TypeScript and `bun run test` for integration tests on Cloudflare’s local runtime with fixture feeds.
 
-To try the web UI locally, run:
+To try the web UI locally, generate throwaway values and pass them to
+Wrangler:
 
 ```sh
-bun run dev --var WEB_PASSWORD:local-web-fixture --var CAPY_API_PASSWORD:local-capy-fixture
+export RSS_LOCAL_WEB="$(openssl rand -hex 18)"
+export RSS_LOCAL_CAPY="$(openssl rand -hex 18)"
+bun run dev --var "WEB_PASSWORD:$RSS_LOCAL_WEB" --var "CAPY_API_PASSWORD:$RSS_LOCAL_CAPY"
 ```
 
-Sign in on localhost with `reader` and `local-web-fixture`. These example passwords are for local testing.
+Sign in on localhost as the configured `RSS_USER` with the value of
+`RSS_LOCAL_WEB`. Never reuse a production password in a development profile.
 
 ## Optional: host a Quad9 news feed
 
