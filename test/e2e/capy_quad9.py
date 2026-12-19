@@ -22,6 +22,7 @@ def main():
     parser.add_argument("--isolated", action="store_true",
                         help="Confirm this is a test emulator with only the fresh public Quad9 subscription.")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--expect-icon", action="store_true", help="Assert published Quad9 logo pixels on the synced list.")
     parser.add_argument("--article", default="Trends H1 2026: Cyber Insights")
     parser.add_argument("--cover-ocr", default="Cyber Insights Report")
     parser.add_argument("--chart-accessible", default="Bar chart showing the top blocked domains")
@@ -94,6 +95,17 @@ def main():
         ns = nodes()
     else:
         raise AssertionError("Start on the fresh public Quad9 article list")
+    if args.expect_icon:
+        _, top, _, bottom = bounds(match)
+        x_end = int(width * .10)
+        y_start = max(0, top - int(height * .025))
+        crop_height = min(height, bottom) - y_start
+        path = args.output / "00-feed-icon.png"
+        path.write_bytes(adb("exec-out", "screencap", "-p"))
+        rgb = run("magick", str(path), "-crop", f"{x_end}x{crop_height}+0+{y_start}", "-depth", "8", "rgb:-")
+        red = sum(1 for r, g, b in zip(rgb[::3], rgb[1::3], rgb[2::3])
+                  if r > 135 and r > g * 1.8 and r > b * 1.2)
+        assert red > 30, "Quad9 red feed icon missing from article row"
     click(match)
     time.sleep(1.3)
     ns = nodes()
