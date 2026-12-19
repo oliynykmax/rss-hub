@@ -327,7 +327,7 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   await sendMail(mail(substackMail("paid-deep-dive", "Deep dive again"), "pragmaticengineer@substack.com", "Fwd: RE: Deep dive again"), "pragmaticengineer@substack.com")
   assert.equal(await itemCount(), before + 2)
   assert.equal((await webJson(`items/${Number((await ids({ s: rssSub.id })).itemRefs[0].id)}`)).title, "Deep dive again")
-  await sendMail(mail(mailHtml("https://publisher.example.org/first", "First by mail")), "fixture-reader@gmail.com")
+  await sendMail(mail(mailHtml("https://publisher.example.org/first", "First by mail")), "fixture-reader@recipient.example.org")
   assert.equal(await itemCount(), before + 2)
   const mailedFirst = await webJson(`items/${first.id}`)
   assert.match(mailedFirst.html, /<h1>First by mail<\/h1>/)

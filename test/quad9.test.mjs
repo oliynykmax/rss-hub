@@ -18,6 +18,10 @@ test("hosted Quad9 serves public RSS and leaves unrelated paths alone", async t 
     outboundService: request => {
       const url = new URL(request.url)
       assert.equal(url.origin, "https://quad9.net")
+      if (/^\/news\/(blog|press)\//.test(url.pathname)) {
+        const html = '<nav>Site navigation</nav><main class="news"><a class="backlink" href="/news/">Back to news</a><header>Published</header><h1>Duplicate headline</h1><p>Real <strong>article text</strong> with <a href="/news/">source link</a>.</p><script>doNotInclude()</script></main><footer>Site footer</footer>'
+        return new Response(html, { headers: { "content-type": "text/html" } })
+      }
       const html = url.pathname === "/news/"
         ? card("first", "News &amp; notes", "blog")
         : card("second", "Press release", "press")
@@ -31,6 +35,11 @@ test("hosted Quad9 serves public RSS and leaves unrelated paths alone", async t 
   const body = await response.text()
   assert.ok(body.includes(`href="${origin + path}" rel="self"`))
   assert.ok(body.includes("<title>News &amp; notes</title>"))
+  assert.ok(body.includes("<content:encoded>"))
+  assert.ok(body.includes("<image><url>https://quad9.net/icons/"))
+  assert.ok(body.includes("Real &lt;strong&gt;article text"))
+  assert.ok(body.includes("https://quad9.net/news/"))
+  for (const noise of ["Site navigation", "Back to news", "Duplicate headline", "Site footer", "doNotInclude"]) assert.ok(!body.includes(noise), noise)
   assert.equal((body.match(/<item>/g) ?? []).length, 2)
   assert.equal(await (await mf.dispatchFetch(origin + "/feed.xml")).text(), body)
   assert.equal((await mf.dispatchFetch(origin + "/api/web/feeds")).status, 404)

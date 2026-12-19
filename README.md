@@ -38,7 +38,10 @@ Sign in on localhost with `reader` and `local-web-fixture`. These example passwo
 The separate Worker in `hosted/quad9/` publishes an unofficial RSS 2.0 feed of
 Quad9's English-language blog and press posts. It stores the most recent good
 snapshot in Workers KV and refreshes it with a Durable Object alarm every six
-hours, without using a Cron Trigger. Each item links to the original post.
+hours, without using a Cron Trigger. Entries include the original link,
+Quad9’s official feed icon, and cleaned article HTML with attribution under
+Quad9’s CC BY-NC-SA 4.0 license. When body extraction fails, the feed falls
+back to the publisher’s summary when available.
 This Worker does not subscribe the private reader to anything.
 
 1. Copy `hosted/quad9/wrangler.example.jsonc` to `hosted/quad9/wrangler.jsonc`.
