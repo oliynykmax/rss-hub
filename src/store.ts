@@ -122,6 +122,13 @@ export class Store {
       this.sql.exec("ALTER TABLE items ADD COLUMN emailed INTEGER NOT NULL DEFAULT 0")
     }
     this.repairMailLayout()
+    const imageRefresh = "quad9-image-refresh-v1"
+    if (!this.sql.exec("SELECT key FROM settings WHERE key = ?", imageRefresh).toArray().length) {
+      this.storage.transactionSync(() => {
+        this.sql.exec("UPDATE feeds SET due_at = 0, etag = NULL, last_modified = NULL WHERE active = 1 AND site IN ('https://quad9.net/news/', 'https://quad9.net/news')")
+        this.sql.exec("INSERT INTO settings (key) VALUES (?)", imageRefresh)
+      })
+    }
     this.sql.exec("UPDATE feeds SET icon_key = lower(hex(randomblob(16))) WHERE icon_key IS NULL")
     if (!this.sql.exec("SELECT key FROM settings WHERE key = 'seeded'").toArray().length) {
       this.storage.transactionSync(() => {

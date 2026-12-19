@@ -130,17 +130,28 @@ function newsletterImage(src: string): string | undefined {
   return target.href
 }
 
-export function cleanNode(node: HtmlNode, base: string, depth: number, newsletterImages = false): string {
+function quad9Image(src: string, articleURL: string): string | undefined {
+  const article = publicUrl(articleURL)
+  const target = publicUrl(src, articleURL)
+  if (article?.origin !== "https://quad9.net" || target?.origin !== article.origin ||
+      !/^\/news\/(?:blog|press)\/[^/]+\/?$/.test(article.pathname) ||
+      target.search || target.hash || !/\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(target.pathname)) return
+  const directory = article.pathname.replace(/\/?$/, "/")
+  if (!target.pathname.startsWith(directory) && !target.pathname.startsWith("/images/")) return
+  return target.href
+}
+
+export function cleanNode(node: HtmlNode, base: string, depth: number, newsletterImages = false, articleURL = ""): string {
   if (node.type === "text") return escapeHtml(node.data)
   if (node.type !== "tag" || depth > 64 || removeSubtree.has(node.name)) return ""
-  if (node.name === "img" && newsletterImages) {
+  if (node.name === "img") {
     const dimensions = [node.attribs.width, node.attribs.height]
     if (dimensions.some(value => value && /^\d+$/.test(value) && Number(value) <= 32)) return ""
-    const src = newsletterImage(node.attribs.src ?? "")
+    const src = newsletterImages ? newsletterImage(node.attribs.src ?? "") : quad9Image(node.attribs.src ?? "", articleURL)
     if (!src) return ""
     return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.attribs.alt ?? "")}" loading="lazy" referrerpolicy="no-referrer">`
   }
-  const inner = node.children.map(child => cleanNode(child, base, depth + 1, newsletterImages)).join("")
+  const inner = node.children.map(child => cleanNode(child, base, depth + 1, newsletterImages, articleURL)).join("")
   if (!readable.has(node.name)) return inner
   if (voidElement.has(node.name)) return `<${node.name}>`
   const href = node.name === "a" ? publicUrl(node.attribs.href, base) : undefined
@@ -163,7 +174,7 @@ export function isTeaser(html: string, url: string): boolean {
   return Boolean(target) && target === page(url)
 }
 
-function articleHtml(content: XmlNode | undefined, atom: boolean): string {
+function articleHtml(content: XmlNode | undefined, atom: boolean, articleURL: string): string {
   if (!content) return ""
   const text = nodeText(content)
   let html: string
@@ -175,7 +186,7 @@ function articleHtml(content: XmlNode | undefined, atom: boolean): string {
     html = text
   }
   const doc = parseDocument(html.slice(0, MAX_ARTICLE))
-  return doc.children.map(node => cleanNode(node, content.base, 0)).join("").slice(0, MAX_ARTICLE).trim()
+  return doc.children.map(node => cleanNode(node, content.base, 0, false, articleURL)).join("").slice(0, MAX_ARTICLE).trim()
 }
 
 function htmlLink(node: XmlNode): string {
@@ -210,7 +221,7 @@ async function parseFeed(xml: string, url: string): Promise<Metadata> {
     seen.add(guid)
     const content = atom ? child(row, "content") ?? child(row, "summary")
       : child(row, "content:encoded", "encoded") ?? child(row, "description", "summary")
-    entries.push({ guid, title: title || "Untitled", url, author, published, html: articleHtml(content, atom) })
+    entries.push({ guid, title: title || "Untitled", url, author, published, html: articleHtml(content, atom, url) })
   }
   return { title: titleText(child(channel, "title")) || new URL(url).hostname, site: htmlLink(channel), entries, complete: rows.length <= MAX_ENTRIES }
 }

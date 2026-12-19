@@ -357,4 +357,28 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   assert.ok(!feedTitles.some(title => /Teaser only|Paid post preview/.test(title)))
   await until(() => fetchMock.pendingInterceptors(), pending => pending.length === 0)
   fetchMock.assertNoPendingInterceptors()
+  // A hosted feed can also be subscribed through the synced Google Reader API.
+  const hosted = "https://rss.fixture.org/hosted/quad9/feed.xml"
+  const articleURL = "https://quad9.net/news/blog/quad9-service-deactivation-in-france/"
+  const cover = articleURL + "french-announcement-image.png"
+  const chart = articleURL + "chart.png"
+  fetchMock.get("https://rss.fixture.org").intercept({ path: "/hosted/quad9/feed.xml" }).reply(200,
+    `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+    <title>Quad9 News</title><link>https://quad9.net/news/</link>
+    <item><title>Quad9 report</title><link>${articleURL}</link><guid>${articleURL}</guid>
+    <content:encoded><![CDATA[<figure><img src="${cover}" alt="Cover" onerror="evil()"></figure>
+    <p>Full article in the reader.</p><img src="${chart}" alt="Data chart"><p>Original references.</p>
+    <img src="https://tracker.example.org/pixel.png"><img width="1" src="${articleURL}pixel.png">
+    <img src="${chart}?token=tracking"><img src="https://quad9.net/other/pixel.png">]]></content:encoded></item>
+    </channel></rss>`)
+  const q9 = await (await gPost("subscription/quickadd", [["quickadd", hosted]])).json()
+  assert.equal(q9.numResults, 1)
+  const [q9item] = await gContents((await ids({ s: q9.streamId })).itemRefs.map(x => x.id))
+  assert.equal(q9item.summary.content, q9item.content.content)
+  assert.ok(q9item.summary.content.includes(cover))
+  assert.ok(q9item.summary.content.includes(chart))
+  assert.match(q9item.summary.content, /alt="Data chart"/)
+  assert.match(q9item.summary.content, /Original references/)
+  assert.doesNotMatch(q9item.summary.content, /evil|tracker\.example|pixel\.png|token=tracking|Back to Blog|HTML adapted for RSS/)
+
 })
