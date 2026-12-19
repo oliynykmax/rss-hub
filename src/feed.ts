@@ -383,6 +383,22 @@ function iconLinks(html: string, base: string): string[] {
     .map(candidate => publicUrl(candidate.href, base)?.href).filter((href): href is string => Boolean(href))
 }
 
+const channelPath = /^\/channel\/UC[A-Za-z0-9_-]{22}\/?$/
+const avatarHosts = new Set(["yt3.googleusercontent.com", "yt3.ggpht.com"])
+
+function youtubeChannelAvatar(html: string, page: URL): string | undefined {
+  const document = parseDocument(html).children
+  const meta = DomUtils.findAll(node => node.type === "tag" && node.name === "meta", document)
+  const canonical = meta.find(el => el.attribs.property === "og:url")?.attribs.content
+  const canonicalURL = publicUrl(canonical ?? "")
+  if (canonicalURL?.origin !== page.origin || canonicalURL.pathname.replace(/\/$/, "") !== page.pathname.replace(/\/$/, "")) return
+  const image = publicUrl(meta.find(el => el.attribs.property === "og:image")?.attribs.content ?? "")
+  if (image?.protocol !== "https:" || !avatarHosts.has(image.hostname) || image.search || image.hash ||
+      !/^\/(?:ytc\/|a-\/)?[A-Za-z0-9_-]+(?:=s\d+[A-Za-z0-9_-]*)?$/.test(image.pathname)) return
+  image.pathname = image.pathname.replace(/=s\d+[A-Za-z0-9_-]*$/, "") + "=s96-c-k-c0x00ffffff-no-rj"
+  return image.href
+}
+
 async function download(target: string, accept: string, limit: number): Promise<{ url: string; bytes: Uint8Array }> {
   for (let hop = 0; hop <= 3; hop++) {
     const response = await fetch(target, {
@@ -407,11 +423,12 @@ async function download(target: string, accept: string, limit: number): Promise<
   throw new Error("Too many icon redirects.")
 }
 
-async function downloadIcon(link: string): Promise<FeedIcon | undefined> {
+async function downloadIcon(link: string, allowedHosts?: Set<string>): Promise<FeedIcon | undefined> {
   const target = publicUrl(link)
   if (target?.protocol !== "https:") return
   try {
-    const { bytes } = await download(target.href, "image/png,image/jpeg,image/webp,image/gif", MAX_ICON_BYTES)
+    const { url, bytes } = await download(target.href, "image/png,image/jpeg,image/webp,image/gif", MAX_ICON_BYTES)
+    if (allowedHosts && !allowedHosts.has(new URL(url).hostname)) return
     const type = sniffImage(bytes)
     if (type) return { type, data: bytes.buffer as ArrayBuffer }
   } catch {}
@@ -425,9 +442,17 @@ export async function fetchIcon(site: string, declared = ""): Promise<FeedIcon |
   const page = publicUrl(site)
   if (!page) return
   let links: string[]
+  const youtube = page.origin === "https://www.youtube.com" && channelPath.test(page.pathname)
   try {
-    const { url, bytes } = await download(page.href, "text/html", MAX_ICON_PAGE)
-    links = iconLinks(new TextDecoder().decode(bytes), url)
+    // Official YouTube channel pages are larger than ordinary favicon pages.
+    const { url, bytes } = await download(page.href, "text/html", youtube ? 4 * 1024 * 1024 : MAX_ICON_PAGE)
+    const html = new TextDecoder().decode(bytes)
+    if (youtube && new URL(url).origin === page.origin) {
+      const avatar = youtubeChannelAvatar(html, page)
+      const icon = avatar ? await downloadIcon(avatar, avatarHosts) : undefined
+      if (icon) return icon
+    }
+    links = iconLinks(html, url)
   } catch {
     return
   }

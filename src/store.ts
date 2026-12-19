@@ -146,6 +146,13 @@ export class Store {
         this.sql.exec("INSERT INTO settings (key) VALUES (?)", mediaRefresh)
       }
     })
+    const channelIconRefresh = "youtube-channel-avatar-v1"
+    if (!this.sql.exec("SELECT key FROM settings WHERE key = ?", channelIconRefresh).toArray().length) {
+      this.storage.transactionSync(() => {
+        this.sql.exec("UPDATE feeds SET icon_try = 0, icon_failures = 0 WHERE active = 1 AND site LIKE 'https://www.youtube.com/channel/UC%'")
+        this.sql.exec("INSERT INTO settings (key) VALUES (?)", channelIconRefresh)
+      })
+    }
     this.repairMailLayout()
     const imageRefresh = "quad9-image-refresh-v1"
     if (!this.sql.exec("SELECT key FROM settings WHERE key = ?", imageRefresh).toArray().length) {

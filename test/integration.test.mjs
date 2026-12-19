@@ -389,12 +389,12 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
   assert.doesNotMatch(q9item.summary.content, /evil|tracker\.example|pixel\.png|token=tracking|Back to Blog|HTML adapted for RSS/)
 
   // Media RSS fields (YouTube/Numberphile) must survive the same API used by Capy.
-  const yt = "https://www.youtube.com/feeds/videos.xml?channel_id=UCfixture"
+  const yt = "https://www.youtube.com/feeds/videos.xml?channel_id=UCoxcjq-8xIDTYp3uz647V5A"
   const video = "https://www.youtube.com/watch?v=Q-vcYjBlAR0"
   const thumb = "https://i2.ytimg.com/vi/Q-vcYjBlAR0/hqdefault.jpg"
-  fetchMock.get("https://www.youtube.com").intercept({ path: "/feeds/videos.xml?channel_id=UCfixture" }).reply(200,
+  fetchMock.get("https://www.youtube.com").intercept({ path: "/feeds/videos.xml?channel_id=UCoxcjq-8xIDTYp3uz647V5A" }).reply(200,
     `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:m="http://search.yahoo.com/mrss/">
-    <title>Video fixture</title><link rel="alternate" href="https://www.youtube.com/channel/UCfixture"/>
+    <title>Video fixture</title><link rel="alternate" href="https://www.youtube.com/channel/UCoxcjq-8xIDTYp3uz647V5A"/>
     <author><name>Channel author</name></author>
     <entry><id>yt:video:Q-vcYjBlAR0</id><title>Video</title><link rel="alternate" href="${video}"/>
     <published>2026-07-01T12:00:00Z</published><m:group>
@@ -407,8 +407,18 @@ test("Capy and the web reader share SQLite feed and article state", { timeout: 3
     <link rel="alternate" href="https://www.youtube.com/shorts/mOwEPoZfSpA"/>
     <m:group><m:thumbnail url="https://i2.ytimg.com/vi/mOwEPoZfSpA/hqdefault.jpg" width="480" height="360"/>
     <m:description>Short description</m:description></m:group></entry></feed>`)
+  const avatarURL = "https://yt3.googleusercontent.com/ytc/AvatarFixture=s96-c-k-c0x00ffffff-no-rj"
+  fetchMock.get("https://www.youtube.com").intercept({ path: "/channel/UCoxcjq-8xIDTYp3uz647V5A" }).reply(200,
+    `<html><head><link rel="icon" href="/generic.png"><meta property="og:url" content="https://www.youtube.com/channel/UCoxcjq-8xIDTYp3uz647V5A">
+    <!-- ${"x".repeat(300000)} --><meta property="og:image" content="https://yt3.googleusercontent.com/ytc/AvatarFixture=s900-c-k-c0x00ffffff-no-rj"></head></html>`)
+  fetchMock.get("https://yt3.googleusercontent.com").intercept({ path: new URL(avatarURL).pathname }).reply(200, png)
   const y = await (await gPost("subscription/quickadd", [["quickadd", yt]])).json()
   assert.equal(y.numResults, 1)
+  const ySub = await until(() => gGet("subscription/list?output=json").then(response => response.json()),
+    value => value.subscriptions.some(feed => feed.id === y.streamId && feed.iconUrl))
+  const yIcon = await dispatch(new URL(ySub.subscriptions.find(feed => feed.id === y.streamId).iconUrl).pathname)
+  assert.equal(yIcon.status, 200)
+  assert.deepEqual(Buffer.from(await yIcon.arrayBuffer()), png)
   const youtubeItems = await gContents((await ids({ s: y.streamId })).itemRefs.map(x => x.id))
   const yitem = youtubeItems.find(i => i.title === "Video")
   assert.ok(youtubeItems.find(i => i.title === "Short").summary.content.includes("https://i2.ytimg.com/vi/mOwEPoZfSpA/hqdefault.jpg"))
