@@ -2,7 +2,7 @@
   "name": "quad9-news-rss",
   "main": "worker.mjs",
   "compatibility_date": "2026-07-15",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "vars": {
     "FEED_URL": "https://rss.example.com/hosted/quad9/feed.xml"
@@ -30,14 +30,15 @@
     }
   ],
   "observability": {
-    "enabled": true,
+    "enabled": false,
     "logs": {
-      "enabled": true,
+      "enabled": false,
       "invocation_logs": false,
-      "persist": true
+      "persist": false
     },
     "traces": {
-      "enabled": false
+      "enabled": false,
+      "persist": false
     }
   }
 }
