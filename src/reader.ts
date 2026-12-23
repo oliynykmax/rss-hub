@@ -12,6 +12,8 @@ export interface Env {
   STARTER_FEEDS: string[]
   WEB_PASSWORD: string
   CAPY_API_PASSWORD: string
+  MAIL_RELAY_SECRET?: string
+  RSS_PAUSED?: string
 }
 
 export class Reader extends DurableObject<Env> {
@@ -24,7 +26,7 @@ export class Reader extends DurableObject<Env> {
   }
 
   async schedule(): Promise<number | null> {
-    if (this.refreshing) return null
+    if (this.env.RSS_PAUSED === "1" || this.refreshing) return null
     return this.ctx.blockConcurrencyWhile(async () => {
       const due = this.store.nextWorkAt()
       if (due === null) return null
@@ -37,6 +39,7 @@ export class Reader extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    if (this.env.RSS_PAUSED === "1") return
     const feed = this.store.due()
     if (feed && !this.refreshing) {
       this.refreshing = true

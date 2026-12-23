@@ -3,7 +3,7 @@
   "name": "private-rss-reader",
   "main": "src/index.ts",
   "compatibility_date": "2026-07-15",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "vars": {
     "RSS_USER": "reader",
@@ -32,5 +32,17 @@
   ],
   "triggers": {
     "crons": []
+  },
+  "observability": {
+    "enabled": false,
+    "logs": {
+      "enabled": false,
+      "invocation_logs": false,
+      "persist": false
+    },
+    "traces": {
+      "enabled": false,
+      "persist": false
+    }
   }
 }

@@ -1,6 +1,7 @@
 import { boundedText, encodeHex, escapeHtml, hexHash, HttpError, plain } from "./http"
 import { type Env, Reader } from "./reader"
 import { MAX_RAW_BYTES } from "./mail"
+import { relayNewsletter } from "./relay"
 
 export { Reader }
 
@@ -137,6 +138,16 @@ async function routeRequest(request: Request, env: Env) {
   const url = new URL(request.url)
   if (assets.has(url.pathname) && ["GET", "HEAD"].includes(request.method)) return env.ASSETS.fetch(request)
   if (!configured(env)) return plain("Reader is not configured.", 503)
+  if (url.pathname === "/internal/newsletter-delivery") {
+    if (request.method !== "POST" || !env.MAIL_RELAY_SECRET || !await equal(request.headers.get("authorization") ?? "", "Bearer " + env.MAIL_RELAY_SECRET)) return plain("Not found", 404)
+    const from = decodeURIComponent(request.headers.get("x-rss-envelope-from") ?? "")
+    const length = Number(request.headers.get("content-length"))
+    if (!from || !Number.isFinite(length) || length < 1 || length > MAX_RAW_BYTES) return plain("Invalid message", 400)
+    const raw = await request.arrayBuffer()
+    if (raw.byteLength !== length || raw.byteLength > MAX_RAW_BYTES) return plain("Invalid message", 400)
+    await env.READERS.getByName(env.RSS_USER).receiveMail(from, raw)
+    return new Response(null, { status: 204 })
+  }
   if (url.pathname.startsWith(googleBase)) return googleApi(request, url, env)
   if (request.method === "GET" && /^\/icons\/[0-9a-f]{32}$/.test(url.pathname)) return toReader(env, "GET", url.pathname)
   if (url.pathname === "/login") return webLogin(request, url, env)
@@ -171,6 +182,12 @@ function withSecurity(response: Response) {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    if (env.RSS_PAUSED === "1") {
+      const url = new URL(request.url)
+      if (url.hostname === "rss.oliinyk.dev") return plain("RSS migration in progress", 503)
+      url.hostname = "rss.oliinyk.dev"
+      return Response.redirect(url.toString(), 307)
+    }
     try {
       return withSecurity(await routeRequest(request, env))
     } catch (error) {
@@ -187,6 +204,10 @@ export default {
       return
     }
     const raw = new Uint8Array(await new Response(message.raw).arrayBuffer())
+    if (env.RSS_PAUSED === "1") {
+      await relayNewsletter(message.from, raw, env.MAIL_RELAY_SECRET)
+      return
+    }
     await env.READERS.getByName(env.RSS_USER).receiveMail(message.from, raw.buffer)
   },
 } satisfies ExportedHandler<Env>

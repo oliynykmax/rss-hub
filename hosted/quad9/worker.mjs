@@ -171,11 +171,21 @@ export class FeedTimer extends DurableObject {
     return this.inFlight;
   }
   async alarm(){
+    const attempt=Date.now();
+    let ok=false;
     try{
       await this.run();
+      ok=true;
       console.log(JSON.stringify({event:"quad9_feed_refresh",ok:true}));
     }catch{
       console.error(JSON.stringify({event:"quad9_feed_refresh",ok:false}));
     }
+    try{
+      const previous=await this.env.SNAPSHOT.get("refresh-status-v1.json","json");
+      await this.env.SNAPSHOT.put("refresh-status-v1.json",JSON.stringify({
+        ok,lastAttemptAt:attempt,lastSuccessfulAt:ok?Date.now():previous?.lastSuccessfulAt??null,
+        nextAlarmAt:await this.ctx.storage.getAlarm()
+      }));
+    }catch{ /* status metadata failure must not replace a good feed */ }
   }
 }
